@@ -1,0 +1,85 @@
+name: Service Status Dashboard CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-package:
+    name: Validate and Package
+    runs-on: ubuntu-latest
+
+    env:
+      SITE_DIR: .
+
+    steps:
+      # Step 1: Checkout Repository
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Step 2: Validate Required Files
+      - name: Validate Website Files
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in index.html styles.css script.js
+          do
+            if [ ! -s "$SITE_DIR/$file" ]; then
+              echo "ERROR: $SITE_DIR/$file is missing or empty"
+              exit 1
+            fi
+          done
+          echo "All required website files exist."
+
+      # Step 3: Validate Dashboard Heading
+      - name: Validate Dashboard Heading
+        run: |
+          if ! grep -Fq "Service Status Dashboard" "$SITE_DIR/index.html"; then
+            echo "ERROR: Dashboard heading is missing"
+            exit 1
+          fi
+          echo "Dashboard heading validated."
+
+      # Step 4: Validate Incident Form ID
+      - name: Validate Incident Form
+        run: |
+          if ! grep -Fq 'id="incident-form"' "$SITE_DIR/index.html"; then
+            echo "ERROR: Missing form ID incident-form"
+            exit 1
+          fi
+          echo "Incident form validated."
+
+      # Step 5: JavaScript Syntax Validation
+      - name: Validate JavaScript
+        run: |
+          node --check "$SITE_DIR/script.js"
+
+      # Step 6: Package Website
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.SITE_DIR }}
+
+  deploy:
+    name: Deploy Website
+    needs: validate-package
+    runs-on: ubuntu-latest
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      # Step 7: Deploy to GitHub Pages
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
